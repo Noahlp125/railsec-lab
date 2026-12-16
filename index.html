@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RailSec Lab</title>
+<meta name="claude:search" content="Caso de estudio interactivo sobre la ciberseguridad de un centro de control ferroviario ficticio, con modos para simular ataques activando controles uno a uno, ver capacidades aplicadas al ferrocarril y explorar cada elemento de la línea. Un simulador en 3D isométrico, dibujado en líneas verdes sobre negro como una pantalla de sala de control, muestra un tren que circula entre señales y un desvío mientras se lanzan ataques con los controles activados o desactivados. Incluye la arquitectura de red como mapa de línea, un análisis de riesgos, una correspondencia entre NIS2, ISO 27001 e IEC 62443 y reglas de detección de ejemplo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root,:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark;--bg:#050907;--deep:#08100c;--ink:#dcefe4;--dim:#86a394;--faint:#163526;--g:#48f08a;--g2:#239157;--red:#ff4a4a;--amber:#ffb31a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{scroll-padding-top:20px;background:var(--bg)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Barlow,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-weight:700;line-height:1.05;margin:0;color:#f2fbf6}
+h2{font-size:clamp(32px,4.4vw,50px);max-width:22ch;margin-bottom:14px}
+.band{padding-block:clamp(32px,5vw,72px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin-inline:auto}
+.lede{max-width:66ch;font-size:17px;color:#b9d2c4;margin:0}
+.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+.note{font-size:13px;color:var(--dim)}
+a{color:var(--g)}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+button{font:inherit;cursor:pointer;color:inherit}
+:focus-visible{outline:2px solid var(--g);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:12px;border-bottom:1px solid var(--faint)}.stack td{display:flow-root;border:0!important;padding:3px 0!important;padding-inline-start:8.5em!important;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:8em;margin-inline-start:-8.5em;white-space:normal;color:var(--dim);font-size:13px}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<style>
+.bar{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:14px max(5vw,16px);border-bottom:1px solid var(--faint)}
+.brand{display:flex;align-items:center;gap:10px;font:700 22px/1 "Barlow Condensed",sans-serif;color:#f2fbf6}
+.brand svg{width:34px;height:20px}
+.status{display:flex;gap:18px;align-items:center;font-size:13px;color:var(--dim)}
+.live{display:inline-flex;align-items:center;gap:7px}
+.live::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--g);box-shadow:0 0 8px var(--g)}
+</style>
+<header class="bar">
+ <div class="brand"><svg viewBox="0 0 34 20" aria-hidden="true"><path d="M2 16 L32 4" stroke="#48f08a" stroke-width="2"/><path d="M2 19 L32 7" stroke="#48f08a" stroke-width="2"/><path d="M8 11v7M14 9v7M20 6v7M26 4v7" stroke="#239157" stroke-width="2"/></svg>RailSec Lab</div>
+ <div class="status mono"><span class="live">Línea L1 en servicio</span><span id="clk"></span></div>
+</header>
+
+<style>
+.hero h1{font-size:clamp(40px,5.6vw,68px);max-width:14ch;margin:0}
+.intro{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:18px 48px;align-items:end}
+@media(max-width:860px){.intro{grid-template-columns:minmax(0,1fr)}}
+.by{font-size:15px;color:var(--dim);margin-top:14px}
+.by b{color:var(--g);font-weight:600}
+nav.scroll{display:flex;gap:22px;margin-top:22px;padding-bottom:6px;font-size:15px}
+nav a{flex:none;color:var(--ink);text-decoration:none;border-bottom:1px solid var(--g2);padding-bottom:2px}
+nav a:hover{color:var(--g);border-color:var(--g)}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-top:28px;border-top:1px solid var(--faint);border-bottom:1px solid var(--faint)}
+.read div{padding:14px 18px 14px 0}
+.read div+div{padding-left:18px;border-left:1px solid var(--faint)}
+.read span{display:block;font-size:13px;color:var(--dim)}
+.read b{display:flex;align-items:center;gap:10px;font:600 clamp(20px,2.6vw,30px)/1.1 "Barlow Condensed",sans-serif;color:#f2fbf6}
+.read b::before{content:"";flex:none;width:10px;height:10px;background:var(--dim)}
+.read .ok b::before{background:var(--g);box-shadow:0 0 10px var(--g)}
+.read .bad b::before{background:var(--red);box-shadow:0 0 10px var(--red)}
+.read .warn b::before{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+@media(max-width:640px){.read{grid-template-columns:minmax(0,1fr)}.read div+div{padding-left:0;border-left:0;border-top:1px solid var(--faint)}}
+.scene{margin-top:8px;overflow-x:auto;scrollbar-color:var(--g2) transparent}
+#map3d{display:block;width:100%;height:auto}
+@media(max-width:720px){#map3d{width:760px}}
+.grid{stroke:#0f2619;stroke-width:1}
+.sl{stroke:#1c5a37;stroke-width:1.6}
+.rail{stroke:var(--g);stroke-width:1.5;fill:none}
+.rail2{stroke:var(--g2);stroke-width:1.4;fill:none}
+.pf1{fill:#0b1a12;stroke:var(--g2);stroke-width:1.2}
+.pf2{fill:#08130d;stroke:var(--g2);stroke-width:1.2}
+.pf3{fill:#060e09;stroke:var(--g2);stroke-width:1.2}
+.ln{stroke:var(--g2);stroke-width:1.2;fill:none}
+.wire{stroke:#2c8a56;stroke-width:1;fill:none}
+.lbl3{fill:var(--dim);font:500 15px Barlow,sans-serif}
+.net{stroke:#1d6640;stroke-width:1.4;stroke-dasharray:7 6;fill:none}
+.bd{stroke:var(--g2);stroke-width:1.2;fill:none}
+.bed1{fill:#07130c}.bed2{fill:#0a1c12}
+.trail{fill:none;stroke-width:2.4;stroke-linecap:round}
+.burst{transform-box:fill-box;transform-origin:center;animation:burst .9s ease-out forwards}
+@keyframes burst{from{transform:scale(.3);opacity:1}to{transform:scale(2.6);opacity:0}}
+.lbln{fill:#9cc8b0;font:600 16px "Barlow Condensed",sans-serif}
+.lblg{fill:#3fbf77;font:600 17px "Barlow Condensed",sans-serif}
+#train{color:var(--g);transition:color .3s}
+#train.stop{color:var(--amber)}
+.tb polygon,.tb line,.tb path{stroke:currentColor;stroke-width:1.35;stroke-linejoin:round}
+.tglow{opacity:.17}.tglow *{fill:none!important;stroke:currentColor;stroke-width:5}
+.t1{fill:#0d2117}.t2{fill:#09160f}.t3{fill:#060f0a}.tw{fill:#0f3522}.tk{fill:#030604}
+@keyframes blink{50%{opacity:.1}}
+.fault{animation:blink .7s steps(1) infinite}
+.keys{display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr)) auto;margin-top:14px;border:1px solid var(--faint)}
+.keys>*{border-left:1px solid var(--faint)}.keys>:first-child{border-left:0}
+.keys>button{background:transparent;border-top:0;border-right:0;border-bottom:0;padding:14px 16px;text-align:start;min-height:64px}
+.keys>button:hover{background:#0a1610}
+.keys b{display:block;font:600 19px/1.15 "Barlow Condensed",sans-serif;color:#f2fbf6}
+.keys small{display:block;font-size:13px;color:var(--dim);margin-top:3px}
+.keys>button.on{background:#0d1f15;box-shadow:inset 0 -3px 0 var(--g)}
+.ctls{padding:12px 16px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{min-height:38px;padding:4px 10px;border:1px solid var(--g);background:var(--g);color:#03140a;font:500 13px "IBM Plex Mono",monospace}
+.chip[aria-pressed=false]{background:transparent;border-color:var(--red);color:#ffb4b4;text-decoration:line-through}
+#reset b{color:var(--dim)}
+@media(max-width:900px){.keys{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.keys>*{border-left:0;border-top:1px solid var(--faint)}.ctls{grid-column:1/-1;border-top:0!important}.keys>button:nth-child(odd){border-left:1px solid var(--faint)}#reset{grid-column:1/-1;border-left:0!important}}
+.modes{display:flex;margin-top:26px;border-bottom:1px solid var(--faint);overflow-x:auto}
+.modes button{flex:none;background:transparent;border:0;border-bottom:3px solid transparent;padding:12px 20px 10px 0;margin-right:20px;min-height:50px;font:600 21px "Barlow Condensed",sans-serif;color:var(--dim)}
+.modes button[aria-selected=true]{color:#f2fbf6;border-bottom-color:var(--g)}
+.modes button:hover{color:#f2fbf6}
+.hint{font-size:13px;color:var(--dim);margin:6px 0 0}
+.hs{cursor:pointer;outline:none}
+.hs .hit{fill:transparent;stroke:none}
+.hs:hover .pf1,.hs:hover .pf2,.hs:hover .pf3,.hs:hover .bd,.hs:focus-visible .pf1,.hs:focus-visible .pf2,.hs:focus-visible .pf3{stroke:#b8ffd6}
+.hs.lit .pf1,.hs.lit .pf2,.hs.lit .pf3,.hs.lit .bd,.hs.lit .ln{stroke:var(--amber)}
+.hs.lit .pf1{fill:#1c1606}.hs.lit .lbln,.hs.lit .lblg{fill:var(--amber)}
+.hs.lit #swc{stroke:var(--amber)}
+.duo{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.5fr);gap:clamp(20px,4vw,56px);margin-top:18px}
+@media(max-width:820px){.duo{grid-template-columns:minmax(0,1fr)}}
+.lst button{display:block;width:100%;text-align:start;background:transparent;border:0;border-bottom:1px solid var(--faint);border-left:3px solid transparent;padding:12px 0 12px 12px;min-height:50px;font:600 20px/1.2 "Barlow Condensed",sans-serif;color:#b9d2c4}
+.lst button:hover{color:#f2fbf6}
+.lst button[aria-current=true]{color:var(--g);border-left-color:var(--g);background:#0a1610}
+.lst button small{display:block;font:400 13px Barlow,sans-serif;color:var(--dim);margin-top:2px}
+.det h3{font-size:clamp(28px,3.2vw,40px);margin-bottom:6px}
+.det .zt{font:500 14px "IBM Plex Mono",monospace;color:var(--g)}
+.cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 28px;margin-top:20px}
+.cols.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:700px){.cols,.cols.three{grid-template-columns:minmax(0,1fr)}}
+.cols h4{margin:0 0 6px;font:500 13px "IBM Plex Mono",monospace;color:var(--g)}
+.cols p{margin:0;color:#c6ddd0}
+.rel{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;align-items:center;font-size:14px;color:var(--dim)}
+.rel button{min-height:40px;padding:6px 12px;background:transparent;border:1px solid var(--g2);color:var(--g);font:500 14px Barlow,sans-serif}
+.rel button:hover{background:var(--g);color:#03140a}
+.below{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);margin-top:30px}
+@media(max-width:900px){.below{grid-template-columns:minmax(0,1fr)}}
+.below h3{font-size:22px;margin-bottom:14px}
+.route{display:grid;grid-template-columns:auto minmax(16px,1fr) auto minmax(16px,1fr) auto;align-items:start}
+.route:empty::before{content:"Lanza un ataque para ver su recorrido.";grid-column:1/-1;color:var(--dim)}
+.rn{display:grid;justify-items:start;gap:4px;max-width:150px}
+.rn i{width:18px;height:18px;border:2px solid var(--dim);border-radius:50%;background:var(--bg)}
+.rn b{font-weight:600;font-size:15px;line-height:1.2}
+.rn span{font-size:13px;color:var(--dim)}
+.rn em{font:500 12.5px "IBM Plex Mono",monospace;font-style:normal;color:var(--dim)}
+.rn.src i{border-color:var(--amber)}.rn.src em{color:var(--amber)}
+.rn.block i{border-color:var(--g);background:var(--g);border-radius:0;box-shadow:0 0 10px var(--g)}.rn.block em{color:var(--g)}
+.rn.pass i{border-color:var(--ink)}
+.rn.hit i{border-color:var(--red);background:var(--red);box-shadow:0 0 10px var(--red)}.rn.hit em{color:var(--red)}
+.rs{height:2px;margin-top:8px;background:repeating-linear-gradient(90deg,var(--faint) 0 6px,transparent 6px 10px)}
+.rs.g{background:var(--g)}.rs.r{background:var(--red)}.rs.w{background:var(--ink)}
+.pkt{margin:20px 0 0;padding:14px;border-left:2px solid var(--g2);background:var(--deep);font:13px/1.6 "IBM Plex Mono",monospace;color:#9ff2c2;white-space:pre-wrap}
+#log{list-style:none;margin:0;padding:0;height:290px;overflow:auto;font:13px/1.5 "IBM Plex Mono",monospace;border-top:1px solid var(--faint)}
+#log li{padding:7px 0;border-bottom:1px solid #0e2017;display:grid;grid-template-columns:auto auto minmax(0,1fr);gap:10px}
+#log time{color:#4f6e5e}
+#log i{font-style:normal}
+.l-ok i{color:var(--g)}.l-alert i{color:var(--amber)}.l-crit i{color:var(--red)}.l-info i{color:var(--dim)}.l-warn i{color:#e6d38a}
+.l-crit span{color:#ffd0d0}
+.big{margin-top:clamp(36px,5vw,64px);padding-top:28px;border-top:1px solid var(--faint);display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:end}
+.big p:first-child{margin:0;font:700 clamp(30px,4.2vw,52px)/1.04 "Barlow Condensed",sans-serif;color:#f2fbf6}
+.big p:first-child span{color:var(--g)}
+.big p+p{margin:0;color:#b9d2c4}
+@media(max-width:900px){.big{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band hero" id="simulador">
+ <div class="wrap">
+  <div class="intro"><h1>¿Qué pasa si alguien toca la señalización?</h1><div>
+  <p class="lede">Una línea ficticia con su centro de control, simulada en tiempo real. Lanza ataques quitando y poniendo controles, mira qué aporto en cada parte de la línea o toca cualquier edificio para ver cómo lo protegería.</p>
+  <p class="by">Caso de estudio de <b>Ainhoa López Perelló</b> · escenario de laboratorio; equipos, direcciones y tiempos son de ejemplo</p>
+  <nav class="scroll" aria-label="Secciones"><a href="#arquitectura">Arquitectura</a><a href="#riesgos">Riesgos</a><a href="#normas">Normas</a><a href="#reglas">Reglas de detección</a><a href="#preguntas">Para comentar</a></nav>
+  </div></div>
+
+  <div class="read" aria-live="polite">
+   <div class="ok" id="r-saf"><span>Seguridad del tren</span><b>Mantenida</b></div>
+   <div class="ok" id="r-svc"><span>Servicio</span><b>En circulación</b></div>
+   <div id="r-det"><span>Detección</span><b>Sin incidentes</b></div>
+  </div>
+
+  <div class="modes" role="tablist" id="modes">
+   <button role="tab" aria-selected="true" data-m="sim" id="m-sim">Simular ataques</button>
+   <button role="tab" aria-selected="false" data-m="skill" id="m-skill">Lo que aporto</button>
+   <button role="tab" aria-selected="false" data-m="exp" id="m-exp">Explorar la línea</button>
+  </div>
+  <div class="scene" id="scene">
+   <svg id="map3d" role="img" aria-label="Vista en 3D de una línea de tren con dos estaciones, cuatro señales, un desvío hacia una vía de apartado, catenaria, un tren de tres coches en circulación y los edificios de la red: oficinas, DMZ, centro de control, caseta y proveedor"></svg>
+  </div>
+  <p class="hint">Toca cualquier edificio, las señales o el desvío D1 para ver cómo lo protegería.</p>
+
+  <div class="pane" id="p-sim">
+   <div class="keys" id="keys">
+    <div class="ctls"><b>Controles activos</b><small>Quita uno y repite el ataque</small><div class="chips"><button class="chip" data-c="seg" aria-pressed="true">Segmentación</button><button class="chip" data-c="mfa" aria-pressed="true">MFA y salto</button><button class="chip" data-c="ids" aria-pressed="true">IDS y SOC</button></div></div>
+    <button data-a="modbus"><b>Orden Modbus desde la oficina</b><small>Un equipo comprometido intenta mover el desvío D1</small></button>
+    <button data-a="vendor"><b>Acceso remoto a las 03:12</b><small>Credenciales robadas de un proveedor</small></button>
+    <button data-a="scan"><b>Reconocimiento de la red</b><small>Escaneo de puertos industriales</small></button>
+    <button id="reset"><b>Restablecer</b><small>Volver al servicio</small></button>
+   </div>
+   <div class="below">
+    <div>
+     <h3>Recorrido del ataque</h3>
+     <div class="route" id="route"></div>
+     <pre class="pkt" id="pkt">Esperando actividad…</pre>
+    </div>
+    <div>
+     <h3>Consola del SOC</h3>
+     <ol id="log"></ol>
+    </div>
+   </div>
+  </div>
+
+  <div class="pane duo" id="p-skill" hidden>
+   <div class="lst" id="sklist"></div>
+   <div class="det" id="skd" aria-live="polite"></div>
+  </div>
+
+  <div class="pane duo" id="p-exp" hidden>
+   <div class="lst" id="exlist"></div>
+   <div class="det" id="exd" aria-live="polite"></div>
+  </div>
+
+  <div class="big">
+   <p>El enclavamiento protege al tren. <span>La ciberseguridad protege el servicio.</span></p>
+   <p>El enclavamiento (SIL 4) rechaza cualquier orden que ponga en peligro la circulación, con o sin ataque. Lo que está en juego es que la línea siga funcionando y que alguien se entere de lo que pasa. Por eso NIS2 y la CLC/TS 50701 miran la disponibilidad tanto como la integridad.</p>
+  </div>
+ </div>
+</section>
+
+<style>
+#arquitectura{background:var(--deep);border-top:1px solid var(--faint)}
+.line{position:relative;margin-top:30px;padding-left:46px}
+.line::before{content:"";position:absolute;left:13px;top:12px;bottom:12px;width:6px;background:var(--g);box-shadow:0 0 14px rgba(72,240,138,.35)}
+.st{position:relative;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1fr);gap:24px;padding:6px 0 26px}
+.st::before{content:"";position:absolute;left:-42px;top:6px;width:26px;height:26px;border-radius:50%;background:var(--deep);border:5px solid var(--g)}
+.st h3{font-size:clamp(24px,2.6vw,32px)}
+.st .z{font:500 14px "IBM Plex Mono",monospace;color:var(--g)}
+.slt{display:flex;align-items:center;gap:4px;margin-top:8px;font-size:13px;color:var(--dim)}
+.slt i{width:16px;height:16px;border:1px solid var(--g2)}
+.slt i.f{background:var(--g2)}
+.slt span{margin-left:6px}
+.st ul{margin:0;padding-left:18px;color:#c6ddd0}
+.st li{margin-bottom:3px}
+.cap{display:block;font-size:13px;color:var(--dim);margin-bottom:6px}
+.cd{position:relative;margin:0 0 26px;padding:12px 16px;border:1px solid var(--faint);background:var(--bg);max-width:820px}
+.cd::before{content:"";position:absolute;left:-39px;top:50%;width:20px;height:20px;margin-top:-10px;background:var(--bg);border:2px solid var(--g);transform:rotate(45deg)}
+.cd b{font:500 14px "IBM Plex Mono",monospace;color:var(--g);margin-right:8px}
+.soc{margin-top:8px;padding:16px;border:1px dashed var(--g2);max-width:820px;color:#c6ddd0}
+.soc b{color:#f2fbf6}
+@media(max-width:820px){.st{grid-template-columns:minmax(0,1fr);gap:10px}}
+</style>
+<section class="band" id="arquitectura">
+ <div class="wrap">
+  <h2>Cinco zonas, cuatro conductos y ningún camino directo de la oficina a la vía</h2>
+  <p class="lede">La red se recorre como una línea: cada estación es una zona con su nivel de seguridad objetivo (SL-T, de 1 a 4) y cada tramo entre ellas es un conducto controlado.</p>
+  <div class="line" id="line"></div>
+  <div class="soc"><b>SOC transversal.</b> Un IDS pasivo escucha en espejo de puerto los conductos C2 y C3 y envía todo a Wazuh. No inyecta tráfico en la red de control.</div>
+  <p class="note">Los niveles SL-T son una propuesta para este ejercicio; en un proyecto real salen del análisis de riesgos de cada zona.</p>
+ </div>
+</section>
+
+<style>
+.rk{margin-top:26px;border-top:1px solid var(--faint)}
+.rr{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px 32px;padding:18px 0;border-bottom:1px solid var(--faint)}
+.rr h3{font:600 20px/1.2 Barlow,sans-serif;color:#f2fbf6}
+.rr .zz{font:500 13px "IBM Plex Mono",monospace;color:var(--g);margin-right:8px}
+.rr p{margin:4px 0 0;color:#b9d2c4;font-size:15px}
+.sc{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-self:center;height:56px}
+.sc span{border-left:1px solid var(--faint);font-size:12.5px;color:var(--dim);padding:0 0 0 6px}
+.sc .tr{position:absolute;top:31px;height:3px;background:linear-gradient(90deg,var(--g),var(--red))}
+.sc .m{position:absolute;top:24px;width:17px;height:17px;margin-left:-8px;border-radius:50%}
+.sc .m.a{border:3px solid var(--red);background:var(--bg)}
+.sc .m.b{background:var(--g);box-shadow:0 0 10px var(--g)}
+@media(max-width:760px){.rr{grid-template-columns:minmax(0,1fr)}}
+.key{display:flex;gap:22px;flex-wrap:wrap;margin-top:14px;font-size:14px;color:var(--dim)}
+.key i{display:inline-block;width:13px;height:13px;border-radius:50%;margin-right:7px;vertical-align:-2px}
+</style>
+<section class="band" id="riesgos">
+ <div class="wrap">
+  <h2>Los dos riesgos críticos entran por el acceso remoto y por la red corporativa</h2>
+  <p class="lede">Evaluación por escenario de amenaza con el enfoque de la CLC/TS 50701: cuánto baja cada riesgo al aplicar los controles de la arquitectura.</p>
+  <div class="key"><span><i style="border:3px solid var(--red)"></i>Riesgo inicial</span><span><i style="background:var(--g)"></i>Riesgo residual</span></div>
+  <div class="rk" id="risk"></div>
+ </div>
+</section>
+
+<style>
+#normas{background:var(--deep);border-top:1px solid var(--faint)}
+table{width:100%;border-collapse:collapse;margin-top:24px}
+th,td{text-align:start;vertical-align:top;padding:12px 14px 12px 0;border-bottom:1px solid var(--faint)}
+th{font:500 13px "IBM Plex Mono",monospace;color:var(--g);border-bottom:2px solid var(--g2)}
+td:first-child b{font-weight:600;color:#f2fbf6}
+td .k{font:500 15px "IBM Plex Mono",monospace;color:var(--g);margin-right:8px}
+td.c{font-family:"IBM Plex Mono",monospace;font-size:14px;color:#c6ddd0}
+</style>
+<section class="band" id="normas">
+ <div class="wrap">
+  <h2>Un solo sistema de controles para NIS2, ISO 27001 e IEC 62443</h2>
+  <p class="lede">El ferrocarril está dentro de NIS2. En lugar de tres programas de cumplimiento, uno: las medidas del artículo 21 se cubren con ISO 27001 en la parte corporativa y con IEC 62443 y la CLC/TS 50701 en la parte operativa.</p>
+  <div class="scroll">
+  <table class="stack">
+   <thead><tr><th>NIS2, art. 21.2</th><th>ISO/IEC 27001:2022</th><th>IEC 62443 y CLC/TS 50701</th></tr></thead>
+   <tbody id="map"></tbody>
+  </table>
+  </div>
+  <p class="note">Correspondencia orientativa preparada para este ejercicio; no sustituye a una tabla oficial.</p>
+ </div>
+</section>
+
+<style>
+.tabs{display:flex;gap:0;margin-top:26px;border-bottom:1px solid var(--faint);overflow-x:auto}
+.tabs button{flex:none;background:transparent;border:0;padding:12px 18px;min-height:46px;color:var(--dim);font-weight:600;border-bottom:3px solid transparent}
+.tabs button[aria-selected=true]{color:#f2fbf6;border-bottom-color:var(--g)}
+.term{border:1px solid var(--faint);border-top:0;background:var(--deep)}
+.term .hd{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--faint);color:#b9d2c4;font-size:15px}
+.term pre{margin:0;padding:18px 16px;font:13px/1.65 "IBM Plex Mono",monospace;color:#9ff2c2}
+.copy{flex:none;min-height:40px;padding:6px 16px;background:transparent;border:1px solid var(--g2);color:var(--g);font:500 13px "IBM Plex Mono",monospace}
+.copy:hover{background:var(--g);color:#03140a}
+</style>
+<section class="band" id="reglas">
+ <div class="wrap">
+  <h2>Las reglas que detectan los ataques del simulador</h2>
+  <p class="lede">Una política de cortafuegos para el conducto C2, dos firmas de Suricata para el tráfico industrial y una regla de Wazuh para el acceso remoto.</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+  <div class="term" role="tabpanel" id="term"><div class="hd"><span id="tdesc"></span><button class="copy" id="copy">Copiar</button></div><pre><code id="tcode"></code></pre></div>
+  <p class="note">Reglas de ejemplo para un laboratorio con Suricata, Wazuh y nftables; hay que probarlas y ajustarlas a cada red.</p>
+ </div>
+</section>
+
+<style>
+#preguntas{border-top:1px solid var(--faint)}
+.qs{list-style:none;margin:26px 0 0;padding:0;counter-reset:q}
+.qs li{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:18px 0;border-bottom:1px solid var(--faint);font:600 clamp(21px,2.4vw,28px)/1.2 "Barlow Condensed",sans-serif;color:#f2fbf6;counter-increment:q}
+.qs li::before{content:"?";color:var(--g);font-size:40px;line-height:.9}
+footer{padding:28px max(5vw,16px);border-top:1px solid var(--faint);display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;font-size:14px;color:var(--dim)}
+footer b{color:#f2fbf6;font-weight:600}
+</style>
+<section class="band" id="preguntas">
+ <div class="wrap">
+  <h2>Lo que me gustaría contrastar con quien trabaja en el sector</h2>
+  <ul class="qs">
+   <li>¿Cómo se está integrando la CLC/TS 50701 en los proyectos para los administradores de infraestructura?</li>
+   <li>¿Dónde aparece más fricción entre la seguridad funcional (EN 50126, EN 50129) y la ciberseguridad?</li>
+   <li>¿Qué niveles SL-T se están pidiendo hoy para centros de control y enclavamientos?</li>
+  </ul>
+ </div>
+</section>
+
+<footer>
+ <span><b>Ainhoa López Perelló</b> · ciberseguridad, GRC y seguridad OT</span>
+ <span>noah84048@gmail.com · <a href="https://www.linkedin.com/in/ainhoa-l%C3%B3pez-perell%C3%B3-2351b72ba">LinkedIn</a> · <a href="https://github.com/Noahlp125">GitHub</a></span>
+</footer>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const now=()=>new Date().toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+$('#clk').textContent=now();setInterval(()=>$('#clk').textContent=now(),1000);
+
+/* ===== Escena 3D (proyección axonométrica) ===== */
+const AX=[0.94,0.34],AY=[-0.62,0.38];
+const P=(x,y,z)=>[x*AX[0]+y*AY[0],x*AX[1]+y*AY[1]-z];
+const f=n=>n.toFixed(1);
+const pts=a=>a.map(p=>P(...p).map(f).join(',')).join(' ');
+const poly=(a,c)=>`<polygon points="${pts(a)}" class="${c}"/>`;
+const ln=(a,b,c)=>{const p=P(...a),q=P(...b);return `<line x1="${f(p[0])}" y1="${f(p[1])}" x2="${f(q[0])}" y2="${f(q[1])}" class="${c}"/>`};
+const pl=(a,c)=>`<polyline points="${pts(a)}" class="${c}"/>`;
+const gtext=(x,y,z,t,c)=>{const o=P(x,y,z);return `<text class="${c}" transform="matrix(${AX[0]} ${AX[1]} ${AY[0]} ${AY[1]} ${f(o[0])} ${f(o[1])})">${esc(t)}</text>`};
+const box=(x0,x1,y0,y1,z0,z1,c)=>poly([[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]],c[1])+poly([[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]],c[0])+poly([[x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1]],c[2]);
+
+const TL=1200,LEN=222,SW=640;
+const hullS=ps=>{ps=ps.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];for(const p of ps){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}for(const p of ps.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}return lo.slice(0,-1).concat(up.slice(0,-1))};
+const hs=(k,name,s,boxes)=>`<g class="hs" data-k="${k}" tabindex="0" role="button" aria-label="${esc(name)}">${boxes.map(([x0,x1,y0,y1,z0,z1])=>{const c=[];for(const x of [x0,x1])for(const y of [y0,y1])for(const z of [z0,z1])c.push(P(x,y,z));return `<polygon class="hit" pointer-events="all" points="${hullS(c).map(q=>q.map(f).join(',')).join(' ')}"/>`}).join('')}${s}</g>`;
+const SIG=[{id:'S1',x:300},{id:'S2',x:560},{id:'S3',x:820},{id:'S4',x:1100}];
+const yc=x=>{const t=Math.min(1,Math.max(0,(x-SW)/140));return 60*t*t*(3-2*t)};
+
+let back='',front='';
+for(let x=-20;x<=TL+40;x+=60)back+=ln([x,-340,0],[x,230,0],'grid');
+for(let y=-340;y<=230;y+=40)back+=ln([-20,y,0],[TL+40,y,0],'grid');
+/* Red de datos sobre el terreno */
+const NP={O:[230,172],F:[460,162],C:[570,-248],K:[613,-46],V:[786,168]};
+const NL=[['O','F'],['V','F'],['F','C'],['C','K']];
+NL.forEach(([a,b])=>{back+=ln([...NP[a],0],[...NP[b],0],'net')});
+/* Centro de control (Z3) y caseta de señalización (Z4), al fondo */
+{let s=box(500,640,-320,-250,0,44,['pf1','pf2','pf3']);
+for(let z=10;z<40;z+=10)s+=ln([508,-250,z],[632,-250,z],'bd');
+for(let x=520;x<632;x+=16)s+=ln([x,-250,6],[x,-250,38],'bd');
+s+=ln([620,-300,44],[620,-300,70],'bd')+ln([620,-300,70],[612,-300,64],'bd')+ln([620,-300,70],[628,-300,64],'bd');
+s+=gtext(648,-292,0,'Centro de control · Z3','lbln');
+back+=hs('C','Centro de control',s,[[500,640,-320,-250,0,74],[640,820,-300,-270,0,0]])}
+{let s=box(600,626,-64,-46,0,18,['pf1','pf2','pf3'])+poly([[606,-46,2],[614,-46,2],[614,-46,13],[606,-46,13]],'pf3');
+s+=gtext(634,-70,0,'Caseta · Z4','lbln');
+back+=hs('K','Caseta de señalización',s,[[596,630,-68,-42,0,20],[630,700,-74,-58,0,0]])}
+back+=poly([[0,-13,0],[TL,-13,0],[TL,13,0],[0,13,0]],'bed1')+poly([[0,13,0],[TL,13,0],[TL,19,-4],[0,19,-4]],'bed2');
+for(let x=4;x<TL;x+=14)back+=ln([x,-10,0],[x,10,0],'sl');
+for(let x=654;x<=1006;x+=14){const y=yc(x);back+=ln([x,y-10,0],[x,y+10,0],'sl')}
+back+=ln([0,-6,0],[TL,-6,0],'rail')+ln([0,6,0],[TL,6,0],'rail');
+const sid=[];for(let x=SW;x<=1010;x+=10)sid.push(x);
+back+=pl(sid.map(x=>[x,yc(x)-6,0]),'rail2')+pl(sid.map(x=>[x,yc(x)+6,0]),'rail2');
+back+=box(1010,1018,52,68,0,9,['pf1','pf2','pf3']);
+back+=gtext(860,84,0,'Vía de apartado','lbl3');
+back+=gtext(14,30,0,'Sentido de circulación →','lbl3');
+[[70,250,'Estación A'],[880,1060,'Estación B']].forEach(([a,b,n])=>{back+=box(a,b,-44,-17,0,9,['pf1','pf2','pf3'])+gtext(a+14,-36,9,n,'lblg')});
+for(const x of [40,200,360,520,680,840,1000,1160])back+=ln([x,-36,0],[x,-36,58],'ln');
+back+=pl([[0,-20,0],[0,-20,36],[0,-13,46],[0,13,46],[0,20,36],[0,20,0]],'ln')+pl([[-14,-20,0],[-14,-20,36],[-14,-13,46],[-14,13,46],[-14,20,36],[-14,20,0]],'ln')+ln([0,-13,46],[-14,-13,46],'ln')+ln([0,13,46],[-14,13,46],'ln');
+{let ss='';SIG.forEach(s=>{const x=s.x;
+ ss+=ln([x,-26,0],[x,-26,52],'ln')+box(x-4,x+4,-30,-22,52,76,['pf1','pf2','pf3']);
+ const a=P(x,-22,68),b=P(x,-22,59),t=P(x,-26,86);
+ ss+=`<circle cx="${f(a[0])}" cy="${f(a[1])}" r="12" id="G${s.id}" opacity=".28"/><circle cx="${f(a[0])}" cy="${f(a[1])}" r="3.8" id="L${s.id}"/><circle cx="${f(b[0])}" cy="${f(b[1])}" r="3" fill="#06100a" stroke="#1c5a37"/><text x="${f(t[0])}" y="${f(t[1])}" text-anchor="middle" class="lblg">${s.id}</text>`;
+});back+=hs('S','Señales',ss,SIG.map(s=>[s.x-10,s.x+10,-32,-20,0,92]))}
+{const d=P(SW,0,0);back+=hs('D','Desvío D1',`<circle id="swc" cx="${f(d[0])}" cy="${f(d[1])}" r="9" fill="none" stroke="#86a394" stroke-width="1.6"/>`+gtext(SW-4,-12,0,'D1','lblg'),[[SW-20,SW+40,-24,24,0,6]])}
+
+for(const x of [40,200,360,520,680,840,1000,1160])front+=ln([x,-36,52],[x,0,52],'ln')+ln([x,0,52],[x,0,46],'wire');
+front+=ln([0,0,46],[TL,0,46],'wire');
+/* Oficinas (Z1), DMZ (Z2) y proveedor, en primer plano */
+{let s=box(110,230,150,200,0,36,['pf1','pf2','pf3']);
+for(let z=9;z<34;z+=9)for(let x=118;x<224;x+=13)s+=poly([[x,200,z],[x+8,200,z],[x+8,200,z+5],[x,200,z+5]],'pf3');
+s+=gtext(110,214,0,'Oficinas · red corporativa · Z1','lbln');
+front+=hs('O','Oficinas',s,[[110,230,150,200,0,36],[110,330,204,226,0,0]])}
+{let s=box(440,480,148,178,0,32,['pf1','pf2','pf3']);
+for(let z=5;z<30;z+=5)s+=ln([444,178,z],[476,178,z],'bd');
+s+=gtext(430,192,0,'DMZ y cortafuegos · Z2','lbln');
+front+=hs('F','DMZ y cortafuegos',s,[[440,480,148,178,0,32],[430,600,182,204,0,0]])}
+{let s=box(780,792,162,174,0,8,['pf1','pf2','pf3'])+ln([786,168,8],[786,168,40],'bd')+ln([786,168,40],[776,168,48],'bd')+ln([786,168,40],[796,168,48],'bd');
+s+=gtext(760,190,0,'Proveedor · VPN','lbln');
+front+=hs('V','Proveedor de mantenimiento',s,[[776,798,158,178,0,50],[760,880,180,202,0,0]])}
+front+=pl([[TL,-20,0],[TL,-20,36],[TL,-13,46],[TL,13,46],[TL,20,36],[TL,20,0]],'ln')+pl([[TL+14,-20,0],[TL+14,-20,36],[TL+14,-13,46],[TL+14,13,46],[TL+14,20,36],[TL+14,20,0]],'ln')+ln([TL,-13,46],[TL+14,-13,46],'ln')+ln([TL,13,46],[TL+14,13,46],'ln');
+
+/* Tren: geometría construida una vez con el frontal en x=0 */
+function car(x0,x1,lead){
+ const Y=11,y=7,zb=3,zt=28,zr=32;let s='';
+ s+=poly([[x0,-Y,zt],[x1,-Y,zt],[x1,-y,zr],[x0,-y,zr]],'t1');
+ s+=poly([[x0,-y,zr],[x1,-y,zr],[x1,y,zr],[x0,y,zr]],'t1');
+ s+=poly([[x0,y,zr],[x1,y,zr],[x1,Y,zt],[x0,Y,zt]],'t1');
+ s+=poly([[x0,Y,zb],[x1,Y,zb],[x1,Y,zt],[x0,Y,zt]],'t2');
+ s+=ln([x0,Y,12],[x1,Y,12],'');
+ const L=x1-x0;
+ [[.07,.2],[.32,.44],[.56,.68],[.8,.93]].forEach(([a,b])=>{s+=poly([[x0+L*a,Y,16],[x0+L*b,Y,16],[x0+L*b,Y,24],[x0+L*a,Y,24]],'tw')});
+ [.25,.74].forEach(c=>{const a=x0+L*c-4,b=a+8;s+=poly([[a,Y,4],[b,Y,4],[b,Y,25],[a,Y,25]],'t2')+ln([a+4,Y,4],[a+4,Y,25],'')+poly([[a+1,Y,15],[b-1,Y,15],[b-1,Y,23],[a+1,Y,23]],'tw')});
+ [[x0+6,x0+20],[x1-20,x1-6]].forEach(([a,b])=>{s+=poly([[a,Y,0],[b,Y,0],[b,Y,3],[a,Y,3]],'tk')});
+ s+=poly([[x1,-Y,zb],[x1,Y,zb],[x1,Y,zt],[x1,y,zr],[x1,-y,zr],[x1,-Y,zt]],'t3');
+ if(lead){
+  s+=poly([[x1,-8,17],[x1,8,17],[x1,8,26],[x1,6,28],[x1,-6,28],[x1,-8,26]],'tw');
+  [-6,6].forEach(yy=>{const p=P(x1,yy,8);s+=`<circle cx="${f(p[0])}" cy="${f(p[1])}" r="2.2" fill="currentColor" stroke="none"/>`});
+ }
+ return s;
+}
+let tb='';for(let k=2;k>=0;k--){const x1=-k*76;tb+=car(x1-70,x1,k===0)}
+
+/* Recorte: silueta del volumen de la vía para que el tren entre y salga por los portales */
+const hull=ps=>{ps=ps.slice().sort((a,b)=>a[0]-b[0]||a[1]-b[1]);const cr=(o,a,b)=>(a[0]-o[0])*(b[1]-o[1])-(a[1]-o[1])*(b[0]-o[0]);const lo=[],up=[];for(const p of ps){while(lo.length>1&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}for(const p of ps.slice().reverse()){while(up.length>1&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}return lo.slice(0,-1).concat(up.slice(0,-1))};
+const corners=[];for(const x of [0,TL])for(const y of [-16,16])for(const z of [-3,40])corners.push(P(x,y,z));
+const clip=hull(corners).map(p=>p.map(f).join(',')).join(' ');
+
+/* Encuadre */
+const ext=[P(-16,-40,62),P(110,214,0),P(110,150,40),P(TL+14,20,0),P(TL+14,-20,50),P(SIG[0].x,-26,98),P(500,-320,50),P(640,-320,74),P(900,-292,0),P(800,196,0)];
+const xs=ext.map(p=>p[0]),ys=ext.map(p=>p[1]);
+const vx=Math.min(...xs)-24,vy=Math.min(...ys)-16,vw=Math.max(...xs)-Math.min(...xs)+48,vh=Math.max(...ys)-Math.min(...ys)+32;
+const svg=$('#map3d');
+svg.setAttribute('viewBox',`${f(vx)} ${f(vy)} ${f(vw)} ${f(vh)}`);
+svg.innerHTML=`<defs><clipPath id="cp"><polygon points="${clip}"/></clipPath><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset=".72" stop-color="#050907" stop-opacity="0"/><stop offset="1" stop-color="#050907"/></linearGradient></defs>
+<g>${back}</g>
+<g clip-path="url(#cp)" pointer-events="none"><g id="train"><g class="tb tglow">${tb}</g><g class="tb">${tb}</g></g></g>
+<g>${front}</g><g id="fx" pointer-events="none"></g>`;
+const sc=$('#scene');if(sc.scrollWidth>sc.clientWidth)sc.scrollLeft=(sc.scrollWidth-sc.clientWidth)*.45;
+
+/* ===== Lógica de circulación ===== */
+const st={ctl:true,x:470,over:false,halt:false,fault:false,timers:[],raf:[]};
+const occ=(a,b)=>st.x>a&&st.x-LEN<b;
+const red=i=>st.over||occ(SIG[i].x,i<3?SIG[i+1].x:TL+LEN);
+const train=$('#train'),swc=$('#swc');
+function draw(){
+ SIG.forEach((s,i)=>{const c=red(i)?'#ff4a4a':'#48f08a';$('#L'+s.id).setAttribute('fill',c);$('#G'+s.id).setAttribute('fill',c)});
+ train.setAttribute('transform',`translate(${f(st.x*AX[0])} ${f(st.x*AX[1])})`);
+ train.classList.toggle('stop',st.halt);
+ swc.setAttribute('stroke',st.fault?'#ffb31a':'#86a394');swc.classList.toggle('fault',st.fault);
+}
+function step(dt){
+ if(st.halt)return;
+ let mv=92*dt;
+ const n=SIG.findIndex(s=>s.x>=st.x-1);
+ if(n>=0&&red(n))mv=Math.max(0,Math.min(mv,SIG[n].x-8-st.x));
+ st.x+=mv;
+ if(st.x-LEN>TL)st.x=0;
+}
+let last=performance.now();
+const loop=t=>{const dt=Math.min(.1,(t-last)/1000);last=t;step(dt);draw();requestAnimationFrame(loop)};
+if(reduce)setInterval(()=>{step(1);draw()},1000);else requestAnimationFrame(loop);
+draw();
+
+/* ===== Paquetes viajando por la red ===== */
+const fx=$('#fx');const NS='http://www.w3.org/2000/svg';
+const mk=(t,a)=>{const e=document.createElementNS(NS,t);for(const k in a)e.setAttribute(k,a[k]);fx.append(e);return e};
+function burst(k,c){const p=P(...NP[k],2);mk('circle',{cx:f(p[0]),cy:f(p[1]),r:12,fill:'none',stroke:c,'stroke-width':3,class:'burst'});mk('circle',{cx:f(p[0]),cy:f(p[1]),r:6,fill:c})}
+function travel(keys,c,end){
+ const ps=keys.map(k=>P(...NP[k],2));const seg=[];let tot=0;
+ for(let i=1;i<ps.length;i++){const d=Math.hypot(ps[i][0]-ps[i-1][0],ps[i][1]-ps[i-1][1]);seg.push(d);tot+=d}
+ const tr=mk('polyline',{class:'trail',stroke:c,points:''}),dot=mk('circle',{r:6,fill:c}),halo=mk('circle',{r:13,fill:c,opacity:.25});
+ const at=u=>{let d=u*tot,i=0;while(i<seg.length-1&&d>seg[i]){d-=seg[i];i++}const t=Math.min(1,d/seg[i]),a=ps[i],b=ps[i+1];return[[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t],i]};
+ const put=u=>{const[[x,y],i]=at(u);dot.setAttribute('cx',f(x));dot.setAttribute('cy',f(y));halo.setAttribute('cx',f(x));halo.setAttribute('cy',f(y));tr.setAttribute('points',ps.slice(0,i+1).concat([[x,y]]).map(p=>p.map(f).join(',')).join(' '))};
+ if(reduce){put(1);end&&end();return}
+ const t0=performance.now(),D=650;
+ const go=t=>{const u=Math.min(1,(t-t0)/D);put(u);if(u<1)st.raf.push(requestAnimationFrame(go));else end&&end()};
+ st.raf.push(requestAnimationFrame(go));
+}
+const AM='#ffb31a',GR='#48f08a',RD='#ff4a4a';
+
+/* ===== Paneles del simulador ===== */
+const TAG={ok:'[ OK ]',alert:'[ALERTA]',crit:'[CRÍTICO]',info:'[ INFO ]',warn:'[AVISO]'};
+function log(l,m){const li=document.createElement('li');li.className='l-'+l;const t=document.createElement('time');t.textContent=now();const i=document.createElement('i');i.textContent=TAG[l];const s=document.createElement('span');s.textContent=m;li.append(t,i,s);$('#log').prepend(li)}
+function rd(id,txt,c){const e=$('#r-'+id);e.className=c||'';e.querySelector('b').textContent=txt}
+const EM={src:'origen',block:'bloqueado',pass:'atravesado',hit:'comprometido'};
+function route(nodes,cls){
+ $('#route').innerHTML=nodes.map((n,i)=>{
+  const seg=i?`<div class="rs ${cls[i]==='block'?'g':cls[i]==='hit'?'r':cls[i]==='pass'?'w':''}"></div>`:'';
+  return seg+`<div class="rn ${cls[i]||''}"><i></i><b>${esc(n[0])}</b><span>${esc(n[1])}</span><em>${cls[i]?EM[cls[i]]:'&nbsp;'}</em></div>`}).join('');
+}
+const clear=()=>{st.timers.forEach(clearTimeout);st.timers=[];st.raf.forEach(cancelAnimationFrame);st.raf=[];fx.replaceChildren()};
+const run=seq=>{clear();seq.forEach(([ms,fn])=>st.timers.push(setTimeout(fn,ms)))};
+const R={
+ modbus:[['Puesto de oficina','Z1 · 10.10.4.23'],['Conducto C2','cortafuegos'],['Controlador de objetos','Z4 · 10.40.1.12']],
+ vendor:[['Proveedor','internet · VPN'],['Servidor de salto','Z2 · DMZ'],['HMI del operador','Z3 · centro de control']],
+ scan:[['Portátil','Z1 · red IT'],['Conductos C1 y C2','cortafuegos'],['Red de control y campo','Z3 y Z4']]
+};
+const PK={
+ modbus:'Modbus/TCP  10.10.4.23:51544 → 10.40.1.12:502\nFC 06  Write Single Register  40012 = 0x0001\norden: mover el desvío D1',
+ vendor:'VPN  usuario=proveedor_mant  origen=203.0.113.45\nhora=03:12  destino=HMI-02 (10.30.2.12)',
+ scan:'nmap -sS -p 102,502,20000 10.30.0.0/16 10.40.0.0/16\nS7comm · Modbus/TCP · DNP3'
+};
+const C={seg:true,mfa:true,ids:true};
+const back2=(s,t)=>s.push([t,()=>{st.over=false;st.halt=false;st.fault=false;rd('svc','Restablecida','warn');log('ok','Línea restablecida: la detección temprana acorta la parada')}]);
+const DET=()=>{log('alert','IDS: RAILSEC Modbus escritura desde origen no autorizado (sid 9100001)');rd('det','Alerta en 1,1 s','ok')};
+function seq(k){
+ const s=[],add=(ms,fn)=>s.push([ms,fn]);
+ if(k==='modbus'){
+  add(0,()=>{route(R.modbus,['src']);travel(C.seg?['O','F']:['O','F','C','K'],AM,()=>burst(C.seg?'F':'K',C.seg?GR:RD));log('warn','10.10.4.23 envía una escritura Modbus al controlador 10.40.1.12: mover D1')});
+  if(C.seg){
+   add(700,()=>{route(R.modbus,['src','block']);log('ok','C2 descarta el paquete: ninguna regla permite tráfico de IT a campo')});
+   if(C.ids){add(1100,DET);add(1800,()=>log('info','SOC: incidente abierto; el EDR aísla el puesto 10.10.4.23'))}
+   else add(1100,()=>{log('warn','Bloqueado, pero sin IDS nadie sabe que alguien lo ha intentado');rd('det','Bloqueado sin alerta','warn')});
+   add(2400,()=>log('ok','La circulación no se ha visto afectada'));
+  }else{
+   add(700,()=>{route(R.modbus,['src','pass','hit']);log('warn','Sin segmentación: el paquete llega al controlador de objetos')});
+   if(C.ids)add(1100,DET);
+   add(1400,()=>log('ok','Enclavamiento: orden rechazada, el itinerario está enclavado'));
+   add(2000,()=>{st.fault=true;log('crit','El atacante repite la orden sin parar: D1 pierde la comprobación de posición')});
+   add(2500,()=>{st.over=true;st.halt=true;log('crit','El enclavamiento lleva la línea a estado seguro: señales en rojo y frenado del tren');rd('svc','Línea detenida','bad');if(!C.ids)rd('det','Sin detectar','bad')});
+   if(C.ids){add(3400,()=>log('info','SOC: origen identificado; se aísla 10.10.4.23 y mantenimiento revisa D1'));back2(s,6200)}
+   else add(3600,()=>log('info','Los operadores ven una avería; nada indica que sea un ataque'));
+  }
+ }
+ if(k==='vendor'){
+  add(0,()=>{route(R.vendor,['src']);travel(C.mfa?['V','F']:['V','F','C'],AM,()=>burst(C.mfa?'F':'C',C.mfa?GR:RD));log('warn','Inicio de sesión VPN de proveedor_mant desde 203.0.113.45 a las 03:12')});
+  if(C.mfa)add(700,()=>{route(R.vendor,['src','block']);log('ok','Servidor de salto: el atacante no supera el segundo factor; sesión rechazada')});
+  else add(700,()=>{route(R.vendor,['src','pass','hit']);log('warn','Sin MFA, la contraseña robada basta: el atacante llega al HMI')});
+  if(C.ids)add(1100,()=>{log('alert','Wazuh: acceso del proveedor fuera de la ventana autorizada (regla 100210, nivel 12)');rd('det','Alerta en 1,1 s','ok')});
+  if(C.mfa){if(C.ids)add(1800,()=>log('info','SOC: credenciales revocadas y aviso al proveedor'));else add(1100,()=>{log('warn','Rechazado, pero sin monitorización nadie revisa el intento');rd('det','Bloqueado sin alerta','warn')})}
+  else{
+   add(1400,()=>{st.over=true;log('crit','Desde el HMI, el atacante ordena cerrar todas las señales');rd('svc','Línea detenida','bad')});
+   add(2200,()=>{log('warn','Son órdenes válidas para el enclavamiento: no hay nada que rechazar');if(!C.ids)rd('det','Sin detectar','bad')});
+   if(C.ids){add(2900,()=>log('info','SOC: sesión del proveedor cortada y cuenta bloqueada'));back2(s,5400)}
+   else add(3000,()=>log('info','El tren se detiene en la siguiente señal y la línea queda parada'));
+  }
+ }
+ if(k==='scan'){
+  add(0,()=>{route(R.scan,['src']);if(C.seg)travel(['O','F'],AM,()=>burst('F',GR));else{travel(['O','F','C'],AM,()=>burst('C',RD));travel(['O','F','C','K'],AM,()=>burst('K',RD))}log('warn','Barrido de los puertos 102, 502 y 20000 hacia la red de control desde IT')});
+  if(C.seg)add(700,()=>{route(R.scan,['src','block']);log('ok','C1 y C2 descartan las sondas: ningún puerto industrial es visible desde IT')});
+  else add(700,()=>{route(R.scan,['src','pass','hit']);log('warn','Responden 14 equipos: servidores SCADA, PLC y controladores de objetos')});
+  if(C.ids)add(1100,()=>{log('alert','IDS: RAILSEC Escaneo de puertos industriales desde IT (sid 9100002)');rd('det','Alerta en 1,1 s','ok')});
+  else add(1100,()=>rd('det',C.seg?'Bloqueado sin alerta':'Sin detectar',C.seg?'warn':'bad'));
+  if(!C.seg)add(1300,()=>{log('warn','El atacante ya tiene el inventario y las versiones de firmware');rd('svc','En circulación, por ahora','warn')});
+ }
+ return s;
+}
+function reset(msg){clear();st.over=false;st.halt=false;st.fault=false;
+ rd('saf','Mantenida','ok');rd('svc','En circulación','ok');rd('det','Sin incidentes','');
+ $('#route').innerHTML='';$('#pkt').textContent='Esperando actividad…';
+ document.querySelectorAll('#keys [data-a]').forEach(b=>b.classList.remove('on'));
+ if(msg)log('info',msg)}
+$('#keys').addEventListener('click',e=>{
+ const ch=e.target.closest('.chip');
+ if(ch){const k=ch.dataset.c;C[k]=!C[k];ch.setAttribute('aria-pressed',C[k]);reset((C[k]?'Control activado: ':'Control desactivado: ')+ch.textContent);return}
+ const b=e.target.closest('button');if(!b)return;
+ if(b.id==='reset'){reset('Línea restablecida y en servicio normal');return}
+ if(!b.dataset.a)return;
+ reset();b.classList.add('on');const k=b.dataset.a;$('#pkt').textContent=PK[k];run(seq(k));
+});
+log('ok','Línea en servicio; bloqueo automático activo');
+log('info','Monitorización pasiva de los conductos C2 y C3 activa');
+
+/* ===== Lo que aporto / Explorar la línea ===== */
+const SK=[
+ {t:'Arquitectura de red y segmentación IT/OT',k:['O','F','C','K'],h:'Diseñé desde cero la arquitectura de red y de ciberseguridad de OH Casas Modulares, integrando IT y OT: segmentación entre entornos, control de accesos y monitorización centralizada.',a:'Dividir la línea en zonas y conductos según IEC 62443: oficinas, DMZ industrial, centro de control y campo, con denegación por defecto y ningún camino directo de la oficina a la señalización.',n:'IEC 62443-3-2 · CLC/TS 50701'},
+ {t:'Monitorización y SOC con Wazuh',k:['F','C','K'],h:'Monté la monitorización de seguridad de OH Casas con Wazuh y tengo un laboratorio SOC propio con Wazuh y OpenSearch.',a:'IDS pasivo en espejo de puerto en los conductos C2 y C3, con reglas para protocolos industriales. Escucha sin inyectar tráfico en la red de control.',n:'NIS2 art. 21.2 b · IEC 62443-3-3 FR 6'},
+ {t:'Gestión de riesgos y cumplimiento',k:['O','F','C','K','V','S','D'],h:'Diseñé la metodología de evaluación y clasificación de riesgos de Hackchain. En OH Casas hice el registro de riesgos y cerré todos los hallazgos en tres meses. Trabajo con ISO 27001 y NIS2.',a:'Análisis de riesgos por zona según la CLC/TS 50701 y un único sistema de controles que cubra NIS2, ISO 27001 e IEC 62443 a la vez.',n:'NIS2 art. 21.2 a · ISO 27001 cl. 6.1'},
+ {t:'Auditoría técnica y red team',k:['O','F','V'],h:'Auditoría de seguridad autorizada de la web y la pasarela de pago de OH Casas, auditorías de smart contracts en Hackchain y certificación de red team CRTOM.',a:'Pruebas de intrusión en la parte IT y la DMZ. En OT, solo pruebas pasivas o en banco de pruebas, nunca contra sistemas en servicio.',n:'NIS2 art. 21.2 f · IEC 62443-4-1'},
+ {t:'Accesos remotos y terceros',k:['V','F','C'],h:'Gestión de cuentas, accesos y MFA en OH Casas, dentro de la función de seguridad que monté desde cero.',a:'Servidor de salto con MFA, ventanas de mantenimiento, una cuenta por técnico y sesiones grabadas. Cláusulas de seguridad en los contratos con proveedores.',n:'NIS2 art. 21.2 d y j · IEC 62443-2-4'},
+ {t:'Criptografía e integridad',k:['K','C','S','D'],h:'Como CTO de Verity Protocol, diseño la arquitectura de procedencia digital y verificación criptográfica. En Hackchain desplegué 30 smart contracts en Polygon.',a:'Firma y verificación del firmware y de las configuraciones de enclavamientos y controladores, y trazabilidad de cada cambio de mantenimiento.',n:'NIS2 art. 21.2 h · IEC 62443-3-3 SR 3.4 y 4.3'}
+];
+const EX={
+ O:{n:'Oficinas',z:'Z1 · red corporativa · SL-T 1',q:'Puestos de trabajo, correo, ERP y directorio corporativo.',r:'Phishing y ransomware. Es la puerta de entrada más habitual para llegar después a la red de control.',p:'EDR, MFA para todos, formación periódica y ninguna ruta de red hacia la parte operativa.'},
+ F:{n:'DMZ y cortafuegos',z:'Z2 · DMZ industrial · SL-T 2',q:'Servidor de salto, réplica del historian y servidor de parches. Es la única frontera entre IT y OT.',r:'Que un atacante la use como trampolín hacia el centro de control.',p:'Denegación por defecto, MFA en el servidor de salto, sesiones grabadas y copias fuera de línea.'},
+ C:{n:'Centro de control',z:'Z3 · SCADA y control de tráfico · SL-T 3',q:'SCADA, control de tráfico centralizado y puestos HMI de los operadores.',r:'Acceso no autorizado a un HMI: con órdenes válidas se puede parar la línea sin que el enclavamiento lo impida.',p:'Lista blanca de aplicaciones, cuentas nominales, registro de cada orden, agentes de Wazuh y parches en ventana validada.'},
+ K:{n:'Caseta de señalización',z:'Z4 · campo · SL-T 3',q:'Enclavamiento electrónico (SIL 4) y controladores de señales y desvíos.',r:'Órdenes no autorizadas por red o manipulación física de los equipos.',p:'Sin acceso remoto directo, USB bloqueado, sensores de apertura con alarma al SOC e IDS pasivo en el conducto C3.'},
+ V:{n:'Proveedor de mantenimiento',z:'Z5 · acceso remoto · SL-T 3',q:'Técnicos externos y soporte del fabricante que se conectan para mantener los sistemas.',r:'Credenciales robadas o un proveedor comprometido: un riesgo de cadena de suministro.',p:'VPN que solo llega al servidor de salto, MFA, ventanas aprobadas, una cuenta por persona y requisitos de seguridad en el contrato.'},
+ S:{n:'Señales',z:'Z4 · campo · SIL 4',q:'Indican al tren si puede avanzar. Las gobierna el enclavamiento con bloqueo automático.',r:'La seguridad funcional evita el accidente, pero un ataque puede cerrar todas las señales y parar el servicio.',p:'Proteger la cadena de mando que llega a ellas: centro de control, conducto C3 y caseta.'},
+ D:{n:'Desvío D1',z:'Z4 · campo',q:'Desvía los trenes hacia la vía de apartado. El enclavamiento comprueba su posición antes de dar paso.',r:'Órdenes repetidas pueden dejarlo sin comprobación de posición, y la línea se detiene por seguridad.',p:'Segmentación, IDS con reglas Modbus y verificación de la integridad de la configuración del controlador.'}
+};
+const lit=ks=>document.querySelectorAll('.hs').forEach(g=>g.classList.toggle('lit',ks.includes(g.dataset.k)));
+let skI=0,exK='C',mode='sim';
+function setMode(m){mode=m;document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-selected',b.dataset.m===m));['sim','skill','exp'].forEach(x=>$('#p-'+x).hidden=x!==m);
+ if(m==='sim')lit([]);if(m==='skill')showSk(skI);if(m==='exp')showEx(exK)}
+function showSk(i){skI=i;const s=SK[i];lit(s.k);
+ $('#sklist').querySelectorAll('button').forEach((b,j)=>b.setAttribute('aria-current',j===i));
+ $('#skd').innerHTML=`<span class="zt">${esc(s.n)}</span><h3>${esc(s.t)}</h3><div class="cols"><div><h4>Lo que he hecho</h4><p>${esc(s.h)}</p></div><div><h4>Cómo lo aplicaría en ferrocarril</h4><p>${esc(s.a)}</p></div></div><div class="rel">En la escena: ${s.k.map(k=>`<button data-x="${k}">${esc(EX[k].n)}</button>`).join('')}</div>`}
+function showEx(k){exK=k;const e=EX[k];lit([k]);
+ $('#exlist').querySelectorAll('button').forEach(b=>b.setAttribute('aria-current',b.dataset.k===k));
+ const rel=SK.map((s,i)=>[s,i]).filter(([s])=>s.k.includes(k));
+ $('#exd').innerHTML=`<span class="zt">${esc(e.z)}</span><h3>${esc(e.n)}</h3><div class="cols three"><div><h4>Qué es</h4><p>${esc(e.q)}</p></div><div><h4>Qué puede salir mal</h4><p>${esc(e.r)}</p></div><div><h4>Cómo lo protegería</h4><p>${esc(e.p)}</p></div></div><div class="rel">Lo que aporto aquí: ${rel.map(([s,i])=>`<button data-s="${i}">${esc(s.t)}</button>`).join('')}</div>`}
+$('#sklist').innerHTML=SK.map((s,i)=>`<button data-i="${i}">${esc(s.t)}<small>${esc(s.n)}</small></button>`).join('');
+$('#exlist').innerHTML=Object.entries(EX).map(([k,e])=>`<button data-k="${k}">${esc(e.n)}<small>${esc(e.z)}</small></button>`).join('');
+$('#modes').addEventListener('click',e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.m)});
+$('#sklist').addEventListener('click',e=>{const b=e.target.closest('button');if(b)showSk(+b.dataset.i)});
+$('#exlist').addEventListener('click',e=>{const b=e.target.closest('button');if(b)showEx(b.dataset.k)});
+$('#skd').addEventListener('click',e=>{const b=e.target.closest('button[data-x]');if(b){exK=b.dataset.x;setMode('exp')}});
+$('#exd').addEventListener('click',e=>{const b=e.target.closest('button[data-s]');if(b){skI=+b.dataset.s;setMode('skill')}});
+const pick=g=>{exK=g.dataset.k;setMode('exp')};
+svg.addEventListener('click',e=>{const g=e.target.closest('.hs');if(g)pick(g)});
+svg.addEventListener('keydown',e=>{const g=e.target.closest('.hs');if(g&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(g)}});
+
+/* ===== Arquitectura como mapa de línea ===== */
+const Z=[
+ {z:'Z1',n:'Red corporativa',sl:1,a:['Puestos de oficina','ERP y correo','Directorio corporativo'],c:['EDR y parches mensuales','MFA para todos los usuarios','Se gestiona con ISO 27001, fuera del alcance de IEC 62443']},
+ {c1:'C1',t:'IT ↔ DMZ. Cortafuegos de nueva generación: solo se puede consultar la réplica del historian y conectarse al servidor de salto.'},
+ {z:'Z2',n:'DMZ industrial',sl:2,a:['Servidor de salto con grabación de sesión','Réplica del historian','Servidor de parches y antivirus'],c:['MFA obligatoria en el servidor de salto','Sin cuentas compartidas','Copias de seguridad fuera de línea']},
+ {c1:'C2',t:'DMZ ↔ centro de control. Denegación por defecto con reglas por protocolo; ningún equipo de IT llega a la red de control.'},
+ {z:'Z3',n:'Centro de control',sl:3,a:['SCADA y control de tráfico centralizado','Puestos HMI de los operadores','Servidores de regulación'],c:['Lista blanca de aplicaciones','Cuentas nominales y registro de cada orden','Parches en ventana validada con el fabricante']},
+ {c1:'C3',t:'Centro de control ↔ campo. Red de transporte dedicada, canal cifrado y autenticado, doble camino.'},
+ {z:'Z4',n:'Campo y señalización',sl:3,a:['Enclavamientos electrónicos (SIL 4)','Controladores de señales y desvíos','Detección de tren'],c:['Sin acceso remoto directo','Cambios con procedimiento y doble validación','USB bloqueado y sensores de apertura en casetas']},
+ {c1:'C4',t:'Proveedor → DMZ. La VPN solo termina en el servidor de salto, con MFA, solicitud aprobada y ventana de mantenimiento.'},
+ {z:'Z5',n:'Acceso remoto de proveedores',sl:3,a:['Técnicos de mantenimiento externos','Soporte del fabricante del SCADA'],c:['Una cuenta por persona, nunca por empresa','Revisión trimestral de accesos','Cláusulas de seguridad en el contrato']}
+];
+$('#line').innerHTML=Z.map(z=>z.c1?`<div class="cd"><b>${z.c1}</b>${esc(z.t)}</div>`:
+`<div class="st"><div><span class="z">${z.z}</span><h3>${esc(z.n)}</h3><div class="slt" aria-label="SL-T ${z.sl}">${[1,2,3,4].map(i=>`<i class="${i<=z.sl?'f':''}"></i>`).join('')}<span>SL-T ${z.sl}</span></div></div>
+<div><span class="cap">Activos</span><ul>${z.a.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>
+<div><span class="cap">Controles principales</span><ul>${z.c.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div></div>`).join('');
+
+/* ===== Riesgos ===== */
+const RK=[
+ ['Robo de credenciales de un proveedor de mantenimiento','Z5 → Z3','Con el HMI se puede cerrar la línea usando órdenes válidas.',4,2,'Servidor de salto, MFA, ventana de mantenimiento y grabación de sesión'],
+ ['Equipo de oficina comprometido que envía órdenes a campo','Z1 → Z4','Parada de la línea; el enclavamiento evita el accidente.',4,1,'Segmentación en C1 y C2, denegación por defecto e IDS Modbus'],
+ ['Ransomware que salta de la red corporativa al SCADA','Z1 → Z3','Pérdida de supervisión y operación degradada en modo local.',3,1,'DMZ, sin dominio compartido, copias fuera de línea y plan de continuidad'],
+ ['Vulnerabilidad sin parchear en los puestos HMI','Z3','Caída de puestos de operación.',3,2,'Parches en ventana validada, lista blanca y parcheo virtual en el IDS'],
+ ['Manipulación física en una caseta de campo','Z4','Órdenes locales no autorizadas.',2,1,'Sensores de apertura, USB bloqueado y alarma al SOC'],
+ ['Reconocimiento de la red de control','Z3 y Z4','Facilita todos los ataques anteriores.',2,1,'IDS, inventario de activos y mínimos servicios expuestos']
+];
+const pos=n=>(n-.5)*25;
+$('#risk').innerHTML=RK.map(r=>`<div class="rr"><div><h3><span class="zz">${esc(r[1])}</span>${esc(r[0])}</h3><p>${esc(r[2])} <b style="color:#c6ddd0">Controles:</b> ${esc(r[5])}.</p></div>
+<div class="sc" aria-label="Riesgo inicial ${['','bajo','medio','alto','crítico'][r[3]]}, residual ${['','bajo','medio','alto','crítico'][r[4]]}"><span>Bajo</span><span>Medio</span><span>Alto</span><span>Crítico</span>
+<i class="tr" style="left:${pos(r[4])}%;width:${pos(r[3])-pos(r[4])}%"></i><i class="m b" style="left:${pos(r[4])}%"></i><i class="m a" style="left:${pos(r[3])}%"></i></div></div>`).join('');
+
+/* ===== Normas ===== */
+const M=[
+ ['a','Análisis de riesgos y políticas','Cláusulas 6.1 y 8.2; 5.1','62443-3-2 (zonas, conductos y SL-T); evaluación de riesgos de la CLC/TS 50701'],
+ ['b','Gestión de incidentes','5.24 a 5.28','62443-2-1 (programa de seguridad: respuesta a incidentes)'],
+ ['c','Continuidad y copias de seguridad','5.29, 5.30, 8.13','62443-3-3, FR 7 (disponibilidad de recursos)'],
+ ['d','Cadena de suministro','5.19 a 5.22','62443-2-4 (proveedores de servicios) y 4-1 (desarrollo seguro del fabricante)'],
+ ['e','Adquisición, desarrollo y vulnerabilidades','8.8, 8.25 a 8.28','62443-4-1 y gestión de parches (TR 62443-2-3)'],
+ ['f','Evaluación de la eficacia','9.1, 9.2','62443-2-1 (mejora continua)'],
+ ['g','Ciberhigiene y formación','6.3','62443-2-1 (concienciación y formación)'],
+ ['h','Criptografía','8.24','62443-3-3, SR 4.3 (uso de criptografía)'],
+ ['i','Personal, control de acceso y activos','5.9, 5.15 a 5.18, 6.1 a 6.5','62443-3-3, FR 1 y FR 2 (identificación y control de uso)'],
+ ['j','MFA y comunicaciones seguras','8.5, 5.14','62443-3-3, SR 1.1 RE 2 (MFA en redes no confiables)']
+];
+$('#map').innerHTML=M.map(r=>`<tr><td><span class="k">${r[0]})</span><b>${esc(r[1])}</b></td><td class="c">${esc(r[2])}</td><td>${esc(r[3])}</td></tr>`).join('');
+
+/* ===== Reglas ===== */
+const RU=[
+ ['Cortafuegos C2','nftables · denegación por defecto entre la DMZ y la red de control',
+`table inet c2 {
+  chain forward {
+    type filter hook forward priority 0; policy drop;
+    ct state established,related accept
+    ip saddr 10.20.0.10 ip daddr 10.30.0.0/16 tcp dport { 22, 3389 } accept comment "salto a centro de control"
+    ip saddr 10.30.0.5 ip daddr 10.20.0.20 tcp dport 443 accept comment "replica del historian"
+    log prefix "C2-DROP " drop
+  }
+}`],
+ ['Suricata','Escritura Modbus desde fuera del centro de control y barrido de puertos industriales',
+`alert modbus !$OT_CONTROL any -> $OT_FIELD 502 (msg:"RAILSEC Modbus escritura desde origen no autorizado"; modbus: function 6; classtype:attempted-admin; sid:9100001; rev:1;)
+
+alert tcp $IT_NET any -> $OT_NET [102,502,20000] (msg:"RAILSEC Escaneo de puertos industriales desde IT"; flags:S; threshold: type both, track by_src, count 10, seconds 60; classtype:attempted-recon; sid:9100002; rev:1;)`],
+ ['Wazuh','Acceso del proveedor fuera de la ventana de mantenimiento, nivel 12',
+`<group name="railsec,">
+  <rule id="100210" level="12">
+    <if_group>authentication_success</if_group>
+    <user>proveedor_mant</user>
+    <time>8 pm - 7 am</time>
+    <description>RailSec: acceso del proveedor fuera de la ventana autorizada</description>
+    <group>acceso_remoto,</group>
+  </rule>
+</group>`]
+];
+let cur=0;
+$('#tabs').innerHTML=RU.map((r,i)=>`<button role="tab" id="tab${i}" aria-selected="${i===0}" data-i="${i}">${esc(r[0])}</button>`).join('');
+const show=i=>{cur=i;document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.i==i));$('#tdesc').textContent=RU[i][1];$('#tcode').textContent=RU[i][2]};
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)show(+b.dataset.i)});
+$('#copy').addEventListener('click',async()=>{const b=$('#copy');try{await navigator.clipboard.writeText(RU[cur][2]);b.textContent='Copiado'}catch(err){b.textContent='No se pudo copiar'}setTimeout(()=>b.textContent='Copiar',1600)});
+show(0);
+}
+</script>
+</body>
+</html>
